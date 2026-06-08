@@ -1,0 +1,107 @@
+stages:
+  download_data:
+    cmd: python src/data/get_data.py
+    deps:
+      - src/data/get_data.py
+      - config/config.yaml
+    outs:
+      - data/raw/dataset.csv
+    params:
+      - data.source_url
+      - data.random_state
+      - data.n_samples
+    meta:
+      description: "Download or generate initial dataset"
+      expected_size: "~10MB"
+
+  preprocess:
+    cmd: python src/data/preprocess.py
+    deps:
+      - src/data/preprocess.py
+      - data/raw/dataset.csv
+      - config/config.yaml
+    outs:
+      - data/processed/features.npy
+      - data/processed/target.npy
+    params:
+      - preprocess.scale
+      - preprocess.test_size
+      - preprocess.handle_missing
+    meta:
+      description: "Clean and preprocess data"
+  
+  split_data:
+    cmd: python src/data/split_data.py
+    deps:
+      - src/data/split_data.py
+      - data/processed/features.npy
+      - data/processed/target.npy
+    outs:
+      - data/splits/X_train.npy
+      - data/splits/X_test.npy
+      - data/splits/y_train.npy
+      - data/splits/y_test.npy
+      - data/splits/X_val.npy
+      - data/splits/y_val.npy
+    params:
+      - split.random_state
+      - split.validation_size
+    meta:
+      description: "Split data into train/test/validation sets"
+
+  hyperparameter_tuning:
+    cmd: python src/models/hyperparameter_tuning.py
+    deps:
+      - src/models/hyperparameter_tuning.py
+      - data/splits/X_train.npy
+      - data/splits/y_train.npy
+      - data/splits/X_val.npy
+      - data/splits/y_val.npy
+    params:
+      - train.model_type
+      - train.hyperparameter_tuning
+    outs:
+      - models/best_params.json
+    metrics:
+      - metrics/tuning_metrics.json
+    meta:
+      description: "Hyperparameter optimization"
+
+  train:
+    cmd: python src/models/train.py
+    deps:
+      - src/models/train.py
+      - data/splits/X_train.npy
+      - data/splits/y_train.npy
+      - models/best_params.json
+    outs:
+      - models/model.pkl
+      - models/model_metadata.json
+    metrics:
+      - metrics/train_metrics.json
+    params:
+      - train.model_type
+      - train.n_estimators
+      - train.max_depth
+    meta:
+      description: "Train final model with best parameters"
+  
+  evaluate:
+    cmd: python src/evaluate/evaluate.py
+    deps:
+      - src/evaluate/evaluate.py
+      - models/model.pkl
+      - data/splits/X_test.npy
+      - data/splits/y_test.npy
+    metrics:
+      - metrics/test_metrics.json
+    plots:
+      - plots/confusion_matrix.png
+      - plots/roc_curve.png
+      - plots/feature_importance.png
+      - plots/learning_curve.png
+    params:
+      - evaluate.threshold
+      - evaluate.metrics
+    meta:
+      description: "Evaluate model on test set"
